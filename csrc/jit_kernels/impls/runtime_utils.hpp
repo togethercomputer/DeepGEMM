@@ -113,6 +113,12 @@ static CUtensorMap make_tma_2d_desc(const torch::Tensor& t,
         2, t.data_ptr(), gmem_dims, gmem_strides, smem_dims, elem_strides,
         CU_TENSOR_MAP_INTERLEAVE_NONE, mode_into_tensor_map_swizzle(swizzle_mode, swizzle_base),
         CU_TENSOR_MAP_L2_PROMOTION_L2_256B, CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE));
+    // Workaround for CUDA driver 595.x bug on Blackwell GPUs: cuTensorMapEncodeTiled()
+    // incorrectly configures TMA descriptors when the tensor's backing allocation is
+    // < 128KB and is not a dense non-overlapping tensor, causing sporadic GPU hangs.
+    // Fix: clear bit 85 of the descriptor. Remove once a fixed driver is deployed.
+    if (static_cast<size_t>(gmem_inner_dim) * static_cast<size_t>(gmem_outer_dim) * static_cast<size_t>(elem_size) < 128ULL * 1024ULL)
+        ((uint64_t*)&tensor_map)[1] &= ~((uint64_t)1 << 21);
     return tensor_map;
 }
 
@@ -141,6 +147,12 @@ static CUtensorMap make_tma_3d_desc(const torch::Tensor& t,
         3, t.data_ptr(), gmem_dims, gmem_strides, smem_dims, elem_strides,
         CU_TENSOR_MAP_INTERLEAVE_NONE, mode_into_tensor_map_swizzle(swizzle_mode, swizzle_base),
         CU_TENSOR_MAP_L2_PROMOTION_L2_256B, CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE));
+    // Workaround for CUDA driver 595.x bug on Blackwell GPUs: cuTensorMapEncodeTiled()
+    // incorrectly configures TMA descriptors when the tensor's backing allocation is
+    // < 128KB and is not a dense non-overlapping tensor, causing sporadic GPU hangs.
+    // Fix: clear bit 85 of the descriptor. Remove once a fixed driver is deployed.
+    if (static_cast<size_t>(gmem_dim_0) * static_cast<size_t>(gmem_dim_1) * static_cast<size_t>(gmem_dim_2) * static_cast<size_t>(elem_size) < 128ULL * 1024ULL)
+        ((uint64_t*)&tensor_map)[1] &= ~((uint64_t)1 << 21);
     return tensor_map;
 }
 
